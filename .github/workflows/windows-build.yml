@@ -61,7 +61,7 @@ jobs:
           WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
           cd "$WORKSPACE/buildroot/winboard"
           make -f makefile.gcc clean USE_MINGW=0
-          make -f makefile.gcc -j2 USE_MINGW=0 JAWS=0 CC="gcc -std=gnu17"
+          make -f makefile.gcc -j2 USE_MINGW=0 JAWS=0 CC="gcc -std=gnu17 -fcommon"
           test -f winboard.exe
           ls -lh winboard.exe
 
