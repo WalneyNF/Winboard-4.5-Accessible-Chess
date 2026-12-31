@@ -1,4 +1,4 @@
-name: Build WinBoard for Windows
+name: Build WinBoard for Windows (32-bit)
 
 on:
   push:
@@ -10,11 +10,8 @@ permissions:
 
 jobs:
   build:
-    name: Compile WinBoard (MinGW-w64)
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: msys2 {0}
+    name: Compile WinBoard x86 (MinGW-w64)
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -22,71 +19,95 @@ jobs:
         with:
           path: buildroot/winboard
 
-      - name: Install MinGW-w64 toolchain
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-make
-            mingw-w64-x86_64-binutils
-            make
-            tar
+      - name: Install 32-bit Windows cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            make \
+            binutils-mingw-w64-i686 \
+            gcc-mingw-w64-i686 \
+            tar \
             unzip
+          i686-w64-mingw32-gcc --version
+          i686-w64-mingw32-windres --version
 
       - name: Restore shared XBoard source files
+        shell: bash
         run: |
           set -euo pipefail
-          WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
-          cd "$WORKSPACE/buildroot"
-          tar -xzf "$WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz"
+          cd "$GITHUB_WORKSPACE/buildroot"
+          tar -xzf "$GITHUB_WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz"
           backend_file="$(find . -type f -name backend.c -print -quit)"
           if [ -z "$backend_file" ]; then
             echo "::error::backend.c was not found inside xboard-4.9.1.tar.gz"
-            echo "Archive contents:"
-            tar -tzf "$WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz" | head -80
+            tar -tzf "$GITHUB_WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz" | head -80
             exit 1
           fi
           source_dir="$(dirname "$backend_file")"
           echo "Shared sources found in: $source_dir"
-          cp -a "$source_dir"/. "$WORKSPACE/buildroot"/
-          test -f "$WORKSPACE/buildroot/backend.c"
-          test -f "$WORKSPACE/buildroot/common.h"
-          echo "Shared XBoard sources restored."
+          cp -a "$source_dir"/. "$GITHUB_WORKSPACE/buildroot"/
+          test -f "$GITHUB_WORKSPACE/buildroot/backend.c"
+          test -f "$GITHUB_WORKSPACE/buildroot/common.h"
 
-      - name: Compile WinBoard
+      - name: Configure resource compiler
+        shell: bash
         run: |
           set -euo pipefail
-          WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
-          cd "$WORKSPACE/buildroot/winboard"
+          mkdir -p "$HOME/bin"
+          ln -sf "$(command -v i686-w64-mingw32-windres)" "$HOME/bin/windres"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Compile WinBoard for 32-bit Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/buildroot/winboard"
           make -f makefile.gcc clean USE_MINGW=0
-          make -f makefile.gcc -j2 USE_MINGW=0 JAWS=0 CC="gcc -std=gnu17 -fcommon"
-          test -f winboard.exe
+          make -f makefile.gcc -j2 \
+            USE_MINGW=0 \
+            JAWS=0 \
+            CC="i686-w64-mingw32-gcc -std=gnu17 -fcommon" \
+            LFLAGS="-static -static-libgcc -mwindows -lwsock32 -lwinmm -lcomctl32"
+          test -s winboard.exe
+          i686-w64-mingw32-objdump -f winboard.exe
+          i686-w64-mingw32-objdump -p winboard.exe > "$RUNNER_TEMP/winboard-imports.txt"
+          if grep -Eiq 'DLL Name: (libgcc_s|libwinpthread|libstdc\+\+)' "$RUNNER_TEMP/winboard-imports.txt"; then
+            echo "::error::Unexpected MinGW runtime DLL dependency found."
+            cat "$RUNNER_TEMP/winboard-imports.txt"
+            exit 1
+          fi
+          grep "file format pei-i386" < <(i686-w64-mingw32-objdump -f winboard.exe)
           ls -lh winboard.exe
 
-      - name: Prepare portable package
+      - name: Prepare application and source packages
+        shell: bash
         run: |
           set -euo pipefail
-          WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
-          cd "$WORKSPACE/buildroot/winboard"
-          mkdir -p "$WORKSPACE/package/WinBoard"
-          cp winboard.exe "$WORKSPACE/package/WinBoard/"
+          cd "$GITHUB_WORKSPACE/buildroot/winboard"
+          mkdir -p "$GITHUB_WORKSPACE/package/WinBoard"
+          cp winboard.exe "$GITHUB_WORKSPACE/package/WinBoard/"
           for item in bitmaps.zip help.zip language.zip res.zip shogibitmaps.zip winboard.chm winboard.rtf; do
-            if [ -f "$item" ]; then cp "$item" "$WORKSPACE/package/WinBoard/"; fi
+            if [ -f "$item" ]; then
+              cp "$item" "$GITHUB_WORKSPACE/package/WinBoard/"
+            fi
           done
-          cat > "$WORKSPACE/package/WinBoard/BUILD-INFO.txt" <<'EOF'
-          WinBoard Windows build
-          Built automatically with GitHub Actions and MinGW-w64.
-          JAWS accessibility support is not enabled in this build.
+          cat > "$GITHUB_WORKSPACE/package/WinBoard/BUILD-INFO.txt" <<EOF
+          WinBoard 4.5 Accessible Chess - Windows x86 build
+          Architecture: 32-bit Intel/AMD (PE32)
+          Compiler: MinGW-w64 i686 cross-compiler
+          JAWS accessibility support: disabled in this build
+          Source repository: https://github.com/WalneyNF/Winboard-4.5-Accessible-Chess
+          Commit: $GITHUB_SHA
           EOF
+          cd "$GITHUB_WORKSPACE/buildroot"
+          tar -czf "$GITHUB_WORKSPACE/package/WinBoard-Source.tar.gz" .
 
-      - name: Upload Windows executable and package
+      - name: Upload application and source code
         uses: actions/upload-artifact@v4
         with:
-          name: WinBoard-Windows
+          name: WinBoard-Windows-x86-and-Source
           path: |
-            buildroot/winboard/winboard.exe
             package/WinBoard/
+            package/WinBoard-Source.tar.gz
           if-no-files-found: error
           retention-days: 30
