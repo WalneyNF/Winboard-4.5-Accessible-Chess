@@ -45,7 +45,7 @@ jobs:
           if [ -z "$backend_file" ]; then
             echo "::error::backend.c was not found inside xboard-4.9.1.tar.gz"
             echo "Archive contents:"
-            tar -tzf "$GITHUB_WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz" | head -80
+            tar -tzf "$WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz" | head -80
             exit 1
           fi
           source_dir="$(dirname "$backend_file")"
@@ -75,7 +75,7 @@ jobs:
           for item in bitmaps.zip help.zip language.zip res.zip shogibitmaps.zip winboard.chm winboard.rtf; do
             if [ -f "$item" ]; then cp "$item" "$WORKSPACE/package/WinBoard/"; fi
           done
-          cat > "$GITHUB_WORKSPACE/package/WinBoard/BUILD-INFO.txt" <<'EOF'
+          cat > "$WORKSPACE/package/WinBoard/BUILD-INFO.txt" <<'EOF'
           WinBoard Windows build
           Built automatically with GitHub Actions and MinGW-w64.
           JAWS accessibility support is not enabled in this build.
