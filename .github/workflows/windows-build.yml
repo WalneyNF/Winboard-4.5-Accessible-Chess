@@ -48,8 +48,9 @@ jobs:
           cp -a "$source_dir"/. "$GITHUB_WORKSPACE/buildroot"/
           test -f "$GITHUB_WORKSPACE/buildroot/backend.c"
           test -f "$GITHUB_WORKSPACE/buildroot/common.h"
-          # Rename the legacy WinBoard helper to avoid the Windows SDK OpenCommPort collision.
-          find "$GITHUB_WORKSPACE/buildroot" -type f \( -name '*.c' -o -name '*.h' \) -print0 | xargs -0 -r sed -i 's/OpenCommPort/WBOpenCommPort/g'
+          # Rename only C and header files; avoid escaped find-group syntax in YAML.
+          find "$GITHUB_WORKSPACE/buildroot" -type f -name '*.c' -exec sed -i 's/OpenCommPort/WBOpenCommPort/g' {} +
+          find "$GITHUB_WORKSPACE/buildroot" -type f -name '*.h' -exec sed -i 's/OpenCommPort/WBOpenCommPort/g' {} +
           if grep -Rnw "$GITHUB_WORKSPACE/buildroot" --include='*.c' --include='*.h' -e 'OpenCommPort'; then
             echo "::error::Legacy OpenCommPort symbol was not fully renamed."
             exit 1
