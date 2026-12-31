@@ -38,8 +38,9 @@ jobs:
       - name: Restore shared XBoard source files
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE/buildroot"
-          tar -xzf "$GITHUB_WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz"
+          WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
+          cd "$WORKSPACE/buildroot"
+          tar -xzf "$WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz"
           backend_file="$(find . -type f -name backend.c -print -quit)"
           if [ -z "$backend_file" ]; then
             echo "::error::backend.c was not found inside xboard-4.9.1.tar.gz"
@@ -49,35 +50,37 @@ jobs:
           fi
           source_dir="$(dirname "$backend_file")"
           echo "Shared sources found in: $source_dir"
-          cp -a "$source_dir"/. "$GITHUB_WORKSPACE/buildroot"/
-          test -f "$GITHUB_WORKSPACE/buildroot/backend.c"
-          test -f "$GITHUB_WORKSPACE/buildroot/common.h"
+          cp -a "$source_dir"/. "$WORKSPACE/buildroot"/
+          test -f "$WORKSPACE/buildroot/backend.c"
+          test -f "$WORKSPACE/buildroot/common.h"
           echo "Shared XBoard sources restored."
 
       - name: Compile WinBoard
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE/buildroot/winboard"
+          WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
+          cd "$WORKSPACE/buildroot/winboard"
           make -f makefile.gcc clean USE_MINGW=0
           make -f makefile.gcc -j2 USE_MINGW=0 JAWS=0
           test -f winboard.exe
-          file winboard.exe
+          ls -lh winboard.exe
 
       - name: Prepare portable package
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE/buildroot/winboard"
-          mkdir -p "$GITHUB_WORKSPACE/package/WinBoard"
-          cp winboard.exe "$GITHUB_WORKSPACE/package/WinBoard/"
+          WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
+          cd "$WORKSPACE/buildroot/winboard"
+          mkdir -p "$WORKSPACE/package/WinBoard"
+          cp winboard.exe "$WORKSPACE/package/WinBoard/"
           for item in bitmaps.zip help.zip language.zip res.zip shogibitmaps.zip winboard.chm winboard.rtf; do
-            if [ -f "$item" ]; then cp "$item" "$GITHUB_WORKSPACE/package/WinBoard/"; fi
+            if [ -f "$item" ]; then cp "$item" "$WORKSPACE/package/WinBoard/"; fi
           done
           cat > "$GITHUB_WORKSPACE/package/WinBoard/BUILD-INFO.txt" <<'EOF'
           WinBoard Windows build
           Built automatically with GitHub Actions and MinGW-w64.
           JAWS accessibility support is not enabled in this build.
           EOF
-          cd "$GITHUB_WORKSPACE/package"
+          cd "$WORKSPACE/package"
           7z a -tzip WinBoard-Windows.zip WinBoard
 
       - name: Upload Windows executable and package
