@@ -48,6 +48,14 @@ jobs:
           cp -a "$source_dir"/. "$GITHUB_WORKSPACE/buildroot"/
           test -f "$GITHUB_WORKSPACE/buildroot/backend.c"
           test -f "$GITHUB_WORKSPACE/buildroot/common.h"
+          # Avoid collision with OpenCommPort introduced by modern Windows SDK headers.
+          # This is the legacy WinBoard helper, so rename its declaration, definition and calls consistently.
+          find "$GITHUB_WORKSPACE/buildroot" -type f \\( -name '*.c' -o -name '*.h' \\) -print0 \\
+            | xargs -0 -r sed -i 's/\\bOpenCommPort\\b/WBOpenCommPort/g'
+          if grep -Rnw "$GITHUB_WORKSPACE/buildroot" --include='*.c' --include='*.h' -e 'OpenCommPort'; then
+            echo "::error::Legacy OpenCommPort symbol was not fully renamed."
+            exit 1
+          fi
 
       - name: Configure resource compiler
         shell: bash
