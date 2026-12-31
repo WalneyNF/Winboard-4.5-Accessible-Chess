@@ -1,0 +1,98 @@
+name: Build WinBoard for Windows
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - ".github/workflows/windows-build.yml"
+      - "**.c"
+      - "**.h"
+      - "makefile.gcc"
+      - "xboard-4.9.1.tar.gz"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile WinBoard (MinGW-w64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: buildroot/winboard
+
+      - name: Install MinGW-w64 toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-make
+            mingw-w64-x86_64-binutils
+            mingw-w64-x86_64-flex
+            make
+            tar
+            unzip
+
+      - name: Restore shared XBoard source files
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/buildroot"
+          tar -xzf "$GITHUB_WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz"
+          backend_file="$(find . -type f -name backend.c -print -quit)"
+          if [ -z "$backend_file" ]; then
+            echo "::error::backend.c was not found inside xboard-4.9.1.tar.gz"
+            echo "Archive contents:"
+            tar -tzf "$GITHUB_WORKSPACE/buildroot/winboard/xboard-4.9.1.tar.gz" | head -80
+            exit 1
+          fi
+          source_dir="$(dirname "$backend_file")"
+          echo "Shared sources found in: $source_dir"
+          cp -a "$source_dir"/. "$GITHUB_WORKSPACE/buildroot"/
+          test -f "$GITHUB_WORKSPACE/buildroot/backend.c"
+          test -f "$GITHUB_WORKSPACE/buildroot/common.h"
+          echo "Shared XBoard sources restored."
+
+      - name: Compile WinBoard
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/buildroot/winboard"
+          make -f makefile.gcc clean USE_MINGW=0
+          make -f makefile.gcc -j2 USE_MINGW=0 JAWS=0
+          test -f winboard.exe
+          file winboard.exe
+
+      - name: Prepare portable package
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/buildroot/winboard"
+          mkdir -p "$GITHUB_WORKSPACE/package/WinBoard"
+          cp winboard.exe "$GITHUB_WORKSPACE/package/WinBoard/"
+          for item in bitmaps.zip help.zip language.zip res.zip shogibitmaps.zip winboard.chm winboard.rtf; do
+            if [ -f "$item" ]; then cp "$item" "$GITHUB_WORKSPACE/package/WinBoard/"; fi
+          done
+          cat > "$GITHUB_WORKSPACE/package/WinBoard/BUILD-INFO.txt" <<'EOF'
+          WinBoard Windows build
+          Built automatically with GitHub Actions and MinGW-w64.
+          JAWS accessibility support is not enabled in this build.
+          EOF
+          cd "$GITHUB_WORKSPACE/package"
+          7z a -tzip WinBoard-Windows.zip WinBoard
+
+      - name: Upload Windows executable and package
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinBoard-Windows
+          path: |
+            buildroot/winboard/winboard.exe
+            package/WinBoard-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
