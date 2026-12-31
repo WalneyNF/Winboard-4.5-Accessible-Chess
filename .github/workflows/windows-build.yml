@@ -80,8 +80,6 @@ jobs:
           Built automatically with GitHub Actions and MinGW-w64.
           JAWS accessibility support is not enabled in this build.
           EOF
-          cd "$WORKSPACE/package"
-          7z a -tzip WinBoard-Windows.zip WinBoard
 
       - name: Upload Windows executable and package
         uses: actions/upload-artifact@v4
@@ -89,6 +87,6 @@ jobs:
           name: WinBoard-Windows
           path: |
             buildroot/winboard/winboard.exe
-            package/WinBoard-Windows.zip
+            package/WinBoard/
           if-no-files-found: error
           retention-days: 30
