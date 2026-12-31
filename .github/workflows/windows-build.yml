@@ -46,6 +46,10 @@ jobs:
           source_dir="$(dirname "$backend_file")"
           echo "Shared sources found in: $source_dir"
           cp -a "$source_dir"/. "$GITHUB_WORKSPACE/buildroot"/
+          # The upstream XBoard archive contains its own makefile.gcc and overwrites the repository copy.
+          # Patch the active WinBoard makefile after restoring shared sources so windres uses the MinGW preprocessor.
+          sed -i 's|^[[:space:]]*windres $(DEFS)|\ti686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-gcc $(DEFS)|' "$GITHUB_WORKSPACE/buildroot/winboard/makefile.gcc"
+          grep -F 'i686-w64-mingw32-windres --preprocessor=i686-w64-mingw32-gcc' "$GITHUB_WORKSPACE/buildroot/winboard/makefile.gcc"
           test -f "$GITHUB_WORKSPACE/buildroot/backend.c"
           test -f "$GITHUB_WORKSPACE/buildroot/common.h"
           # Rename only C and header files; avoid escaped find-group syntax in YAML.
