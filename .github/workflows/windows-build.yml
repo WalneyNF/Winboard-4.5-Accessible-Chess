@@ -3,12 +3,6 @@ name: Build WinBoard for Windows
 on:
   push:
     branches: [master]
-    paths:
-      - ".github/workflows/windows-build.yml"
-      - "**.c"
-      - "**.h"
-      - "makefile.gcc"
-      - "xboard-4.9.1.tar.gz"
   workflow_dispatch:
 
 permissions:
